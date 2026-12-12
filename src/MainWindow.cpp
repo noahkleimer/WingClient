@@ -121,7 +121,7 @@ protected:
 class GButton : public QPushButton {
 public:
     QString sub;
-    GButton() { setCursor(Qt::PointingHandCursor); setFixedHeight(64); setMinimumWidth(280); setAttribute(Qt::WA_Hover); }
+    GButton() { setCursor(Qt::PointingHandCursor); setFixedHeight(74); setMinimumWidth(280); setAttribute(Qt::WA_Hover); }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
@@ -135,11 +135,11 @@ protected:
         p.setPen(Qt::NoPen); p.setBrush(g); p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
         p.setPen(isEnabled() ? Qt::white : QColor("#777a99"));
         QFont f = font(); f.setPixelSize(19); f.setBold(true); f.setLetterSpacing(QFont::AbsoluteSpacing, 3); p.setFont(f);
-        QRectF top = r.adjusted(0, sub.isEmpty() ? 0 : 7, 0, sub.isEmpty() ? 0 : -18);
+        QRectF top = r.adjusted(0, sub.isEmpty() ? 0 : 6, 0, sub.isEmpty() ? 0 : -28);
         p.drawText(top, Qt::AlignCenter, text());
         if (!sub.isEmpty()) {
             QFont s = font(); s.setPixelSize(11); p.setFont(s); p.setPen(QColor(255, 255, 255, isEnabled() ? 200 : 110));
-            p.drawText(r.adjusted(0, 30, 0, 0), Qt::AlignHCenter | Qt::AlignTop, sub);
+            p.drawText(r.adjusted(0, 47, 0, 0), Qt::AlignHCenter | Qt::AlignTop, sub);
         }
     }
 };
