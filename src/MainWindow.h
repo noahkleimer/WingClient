@@ -1,12 +1,13 @@
 #pragma once
 #include <QMainWindow>
 #include <QPixmap>
+#include <QList>
 #include "Instance.h"
 #include "Auth.h"
 
-class QListWidget; class QComboBox; class QSpinBox; class QLineEdit; class QPushButton; class QToolButton;
-class QPlainTextEdit; class QProgressBar; class QLabel; class QStackedWidget; class QNetworkAccessManager;
-class Launcher; class SkinView; class QFrame;
+class QListWidget; class QComboBox; class QSpinBox; class QLineEdit; class QPushButton;
+class QPlainTextEdit; class QProgressBar; class QLabel; class QStackedWidget; class QVBoxLayout;
+class QNetworkAccessManager; class Hero; class GButton;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -14,13 +15,11 @@ public:
     MainWindow();
 private slots:
     void showPage(int i);
-    void onSelect();
     void newInstance();
     void saveInstance();
     void deleteInstance();
     void play(const QString &quickJoin = {});
     void accountMenu();
-    void instanceMenu();
     void setClientId();
     void appendLog(const QString &s);
     void addServer();
@@ -28,29 +27,36 @@ private:
     QWidget *buildPlayPage();
     QWidget *buildProfilesPage();
     QWidget *buildModsPage();
-    QWidget *buildPlaceholder(const QString &title, const QString &text);
+    QWidget *buildSkinsPage();
     QWidget *buildSettingsPage();
     QWidget *buildLogPage();
     void reloadInstances(const QString &select = {});
+    void setActive(const QString &name);
+    void rebuildCards();
+    void fillEditor();
     void reloadServers();
     void refreshTop();
     void refreshMods();
     void loadSkin();
     void setBusy(bool b);
     Instance current() const;
-    Instance selectedForPlay() const;
+    Instance activeInstance() const;
 
-    QStackedWidget *stack_; QList<QToolButton *> nav_;
-    QLabel *titleLbl_, *subLbl_, *nameLbl_, *instLbl_, *launchSub_, *avatar_;
-    QPushButton *launch_, *arrow_, *instBtn_, *acctBtn_;
-    SkinView *skin_;
-    QListWidget *servers_, *list_, *mods_;
-    QLabel *profTitle_;
-    QComboBox *version_; QSpinBox *ram_; QLineEdit *java_, *jvm_;
-    QPushButton *save_, *del_;
-    QPlainTextEdit *log_; QProgressBar *bar_;
-    QNetworkAccessManager *nam_;
+    QStackedWidget *stack_ = nullptr;
+    QList<QPushButton *> nav_;
+    Hero *hero_ = nullptr;
+    GButton *play_ = nullptr;
+    QPushButton *acct_ = nullptr;
+    QLabel *nameLbl_ = nullptr, *statusLbl_ = nullptr;
+    QProgressBar *bar_ = nullptr;
+    QVBoxLayout *cards_ = nullptr;
+    QListWidget *servers_ = nullptr, *list_ = nullptr, *mods_ = nullptr;
+    QLabel *profTitle_ = nullptr;
+    QComboBox *version_ = nullptr; QSpinBox *ram_ = nullptr; QLineEdit *java_ = nullptr, *jvm_ = nullptr;
+    QPushButton *save_ = nullptr, *del_ = nullptr;
+    QPlainTextEdit *log_ = nullptr;
+    QNetworkAccessManager *nam_ = nullptr;
     Account acc_;
-    QString active_;     // aktive Instanz fuer den Start
+    QString active_;
     bool busy_ = false;
 };

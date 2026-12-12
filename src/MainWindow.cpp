@@ -6,10 +6,10 @@
 #include <QSpinBox>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QToolButton>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QLabel>
+#include <QFrame>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -17,6 +17,8 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QMenu>
+#include <QAction>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QClipboard>
 #include <QGuiApplication>
@@ -28,201 +30,212 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTimer>
-#include <QRandomGenerator>
 #include <QDir>
-#include <QFrame>
-#include <QAction>
-#include <QCursor>
 #include <QtMath>
-#include <QIcon>
-#include <QPolygonF>
-#include <QPixmap>
+#include <QElapsedTimer>
+#include <QStyle>
+#include <QMouseEvent>
+#include <functional>
 
-// ------------------------------------------------------------------ Hintergrund: Raster + Schneeflocken
-class BgWidget : public QWidget {
+// Farben des "Wing"-Designs
+static const QColor kViolet("#8b5cf6"), kCyan("#22d3ee");
+
+// ------------------------------------------------------------------ Hintergrund: weiche Leuchtkugeln
+class Backdrop : public QWidget {
 public:
-    explicit BgWidget(QWidget *parent = nullptr) : QWidget(parent) {
-        for (int i = 0; i < 70; ++i) flakes_.append({QRandomGenerator::global()->bounded(1000) / 1000.0, QRandomGenerator::global()->bounded(1000) / 1000.0,
-                                                     1.0 + QRandomGenerator::global()->bounded(30) / 10.0, 0.02 + QRandomGenerator::global()->bounded(60) / 1000.0});
+    explicit Backdrop(QWidget *parent = nullptr) : QWidget(parent) {
+        clock_.start();
         auto *t = new QTimer(this);
-        connect(t, &QTimer::timeout, this, [this] {
-            for (auto &f : flakes_) { f.y += f.v * 0.012; f.x += 0.0004 * qSin(f.y * 20); if (f.y > 1.02) { f.y = -0.02; f.x = QRandomGenerator::global()->bounded(1000) / 1000.0; } }
-            update();
-        });
+        connect(t, &QTimer::timeout, this, [this] { update(); });
         t->start(40);
     }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        QLinearGradient g(0, 0, 0, height());
-        g.setColorAt(0, QColor("#070d1f")); g.setColorAt(1, QColor("#0a1633"));
-        p.fillRect(rect(), g);
-        p.setPen(QColor(60, 100, 220, 38));
-        for (int x = 0; x < width(); x += 48) p.drawLine(x, 0, x, height());
-        for (int y = height() / 3; y < height(); y += 48) p.drawLine(0, y, width(), y);
-        p.setPen(Qt::NoPen);
-        for (const auto &f : flakes_) { p.setBrush(QColor(210, 225, 255, int(60 + f.s * 40))); p.drawRect(QRectF(f.x * width(), f.y * height(), f.s, f.s)); }
+        p.fillRect(rect(), QColor("#0b0a15"));
+        const double t = clock_.elapsed() / 1000.0;
+        auto orb = [&](double fx, double fy, double r, QColor c) {
+            QPointF ctr(width() * fx, height() * fy);
+            QRadialGradient g(ctr, r);
+            c.setAlpha(70); g.setColorAt(0, c); c.setAlpha(0); g.setColorAt(1, c);
+            p.setBrush(g); p.setPen(Qt::NoPen); p.drawEllipse(ctr, r, r);
+        };
+        orb(0.25 + 0.04 * qSin(t * 0.30), 0.35 + 0.05 * qCos(t * 0.25), 420, kViolet);
+        orb(0.80 + 0.05 * qCos(t * 0.22), 0.20 + 0.04 * qSin(t * 0.35), 360, kCyan);
+        orb(0.60 + 0.04 * qSin(t * 0.28), 0.95, 380, QColor("#ec4899"));
     }
 private:
-    struct Flake { double x, y, s, v; };
-    QList<Flake> flakes_;
+    QElapsedTimer clock_;
 };
 
-// ------------------------------------------------------------------ Skin-Anzeige
-class SkinView : public QWidget {
+// ------------------------------------------------------------------ Flügel-Logo
+class WingLogo : public QWidget {
 public:
-    using QWidget::QWidget;
-    QPixmap pix;
+    WingLogo() { setFixedSize(34, 34); }
 protected:
     void paintEvent(QPaintEvent *) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        if (pix.isNull()) {   // einfache Platzhalter-Figur
-            int u = qMin(width() / 8, height() / 16);
-            int x = (width() - 8 * u) / 2, y = (height() - 16 * u) / 2;
-            p.fillRect(x + 2 * u, y, 4 * u, 4 * u, QColor("#c89a78"));
-            p.fillRect(x + 2 * u, y + 4 * u, 4 * u, 6 * u, QColor("#3b6fd6"));
-            p.fillRect(x, y + 4 * u, 2 * u, 6 * u, QColor("#c89a78")); p.fillRect(x + 6 * u, y + 4 * u, 2 * u, 6 * u, QColor("#c89a78"));
-            p.fillRect(x + 2 * u, y + 10 * u, 2 * u, 6 * u, QColor("#2c3f7a")); p.fillRect(x + 4 * u, y + 10 * u, 2 * u, 6 * u, QColor("#2c3f7a"));
-            return;
+        QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
+        QLinearGradient g(0, 0, width(), height()); g.setColorAt(0, kCyan); g.setColorAt(1, kViolet);
+        p.setBrush(g); p.setPen(Qt::NoPen);
+        for (int i = 0; i < 4; ++i) {   // vier Federn, nach oben gefächert
+            p.save(); p.translate(6, 28); p.rotate(-12 - i * 21);
+            QPainterPath f; f.moveTo(0, 0); f.quadTo(8, -6, 30 - i * 3, -2); f.quadTo(10, 4, 0, 0);
+            p.setOpacity(1.0 - i * 0.12); p.drawPath(f); p.restore();
         }
-        QPixmap s = pix.scaled(size(), Qt::KeepAspectRatio, Qt::FastTransformation);
-        p.drawPixmap((width() - s.width()) / 2, (height() - s.height()) / 2, s);
     }
 };
 
-static const char *kStyle = R"(
-* { color:#e6ecff; font-family:'DejaVu Sans Mono','Monospace'; font-size:12px; }
-QMainWindow, QWidget#root { background:#070d1f; }
-QFrame#sidebar { background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #1c4496,stop:1 #173a82); border-right:1px solid #2c58b8; }
-QToolButton { background:transparent; border:2px solid transparent; padding:8px 2px 6px 2px; font-weight:bold; font-size:9px; letter-spacing:1px; color:#a9bff5; }
-QToolButton:hover { background:rgba(255,255,255,18); }
-QToolButton:checked { background:rgba(255,255,255,26); border:2px solid #8fb2ff; color:#ffffff; }
-QFrame#top { background:rgba(5,10,26,0.88); border-bottom:1px solid #1b3068; }
-QLabel#brand { font-size:19px; font-weight:bold; letter-spacing:3px; color:#ffffff; }
-QLabel#sub { color:#4fd47e; font-size:10px; }
-QLabel#name { font-size:30px; font-weight:bold; color:#ffffff; }
-QLabel#h { color:#8fa8e8; font-size:10px; letter-spacing:3px; font-weight:bold; }
-QLabel#muted { color:#6f86c8; font-size:10px; letter-spacing:2px; }
-QLabel#card { background:#0b1636; border:1px solid #1f3a80; padding:10px; color:#b9c8f2; }
-QFrame#panel { background:rgba(5,10,26,0.82); border:1px solid #1f3a80; }
-QPushButton { background:#0a1432; border:1px solid #2b52b8; border-radius:0; padding:8px 14px; font-weight:bold; letter-spacing:1px; }
-QPushButton:hover { background:#122450; }
-QPushButton:disabled { color:#52608a; border-color:#1b2a58; }
-QPushButton#launch { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:300px; min-height:60px; max-height:60px; }
-QPushButton#launch:hover { background:#1a3b8c; }
-QPushButton#launch:disabled { background:#0c1738; border:1px solid #1f3a80; border-bottom:3px solid #2b4a98; }
-QPushButton#arrow { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:36px; max-width:36px; min-height:60px; max-height:60px; padding:0; }
-QListWidget { background:transparent; border:none; outline:0; }
-QListWidget::item { padding:7px 6px; border:none; }
-QListWidget::item:selected, QListWidget::item:hover { background:rgba(80,130,255,40); }
-QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:#0a1432; border:1px solid #2b52b8; padding:6px; selection-background-color:#3d6ae0; }
-QProgressBar { border:1px solid #2b52b8; background:#0a1432; text-align:center; height:10px; }
-QProgressBar::chunk { background:#4f86ff; }
-QMenu { background:#0b1636; border:1px solid #2b52b8; } QMenu::item { padding:7px 24px; } QMenu::item:selected { background:#1b378c; }
-)";
-
-
-// ------------------------------------------------------------------ Vektor-Icons
-static QIcon navIcon(int kind) {
-    auto make = [kind](const QColor &fg) {
-        QPixmap pm(64, 64); pm.fill(Qt::transparent);
-        QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
-        const QColor bg("#1a3f8c");
-        p.setPen(Qt::NoPen); p.setBrush(fg);
-        switch (kind) {
-        case 0: p.drawRoundedRect(QRectF(6, 8, 52, 48), 8, 8); p.setBrush(bg);
-                p.drawPolygon(QPolygonF({QPointF(25, 20), QPointF(25, 44), QPointF(45, 32)})); break;
-        case 1: p.drawRoundedRect(QRectF(4, 10, 56, 44), 6, 6); p.setBrush(bg);
-                p.drawEllipse(QPointF(22, 29), 7, 7); p.drawRect(QRectF(11, 38, 22, 8));
-                p.drawRect(QRectF(38, 24, 16, 4)); p.drawRect(QRectF(38, 33, 16, 4)); p.drawRect(QRectF(38, 42, 10, 4)); break;
-        case 2: for (int i = 0; i < 4; ++i) p.drawRoundedRect(QRectF(6 + (i % 2) * 28, 6 + (i / 2) * 28, 24, 24), 5, 5); break;
-        case 3: p.drawEllipse(QPointF(32, 32), 27, 27); p.setBrush(bg);
-                p.drawEllipse(QPointF(23, 26), 4, 4); p.drawEllipse(QPointF(41, 26), 4, 4);
-                p.setPen(QPen(bg, 4, Qt::SolidLine, Qt::RoundCap)); p.setBrush(Qt::NoBrush); p.drawArc(QRectF(20, 24, 24, 22), 200 * 16, 140 * 16); break;
-        case 4: p.drawRect(QRectF(8, 28, 48, 28)); p.drawPolygon(QPolygonF({QPointF(6, 28), QPointF(14, 8), QPointF(50, 8), QPointF(58, 28)}));
-                p.setBrush(bg); p.drawRect(QRectF(26, 38, 12, 18)); break;
-        default: p.drawEllipse(QPointF(32, 32), 18, 18);
-                for (int i = 0; i < 8; ++i) { p.save(); p.translate(32, 32); p.rotate(i * 45); p.drawRoundedRect(QRectF(-5, -28, 10, 12), 2, 2); p.restore(); }
-                p.setBrush(bg); p.drawEllipse(QPointF(32, 32), 8, 8); break;
+// ------------------------------------------------------------------ Held: Skin mit Leuchten
+class Hero : public QWidget {
+public:
+    QPixmap pix;
+    Hero() { setMinimumSize(280, 400); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
+        QPointF c(width() / 2.0, height() * 0.52);
+        QRadialGradient g(c, qMin(width(), height()) * 0.62);
+        g.setColorAt(0, QColor(139, 92, 246, 95)); g.setColorAt(0.6, QColor(34, 211, 238, 24)); g.setColorAt(1, QColor(0, 0, 0, 0));
+        p.setPen(Qt::NoPen); p.setBrush(g); p.drawEllipse(c, width() * 0.6, height() * 0.6);
+        // Bodenschatten
+        QRadialGradient sh(QPointF(width() / 2.0, height() - 26), 90);
+        sh.setColorAt(0, QColor(0, 0, 0, 140)); sh.setColorAt(1, QColor(0, 0, 0, 0));
+        p.setBrush(sh); p.drawEllipse(QPointF(width() / 2.0, height() - 26), 90, 16);
+        QRect box(0, 10, width(), height() - 50);
+        if (pix.isNull()) {
+            int u = qMin(box.width() / 8, box.height() / 16);
+            int x = (width() - 8 * u) / 2, y = box.top() + (box.height() - 16 * u) / 2;
+            auto r = [&](int a, int b, int w, int h, const char *col) { p.fillRect(x + a * u, y + b * u, w * u, h * u, QColor(col)); };
+            r(2, 0, 4, 4, "#d9a98a"); r(2, 4, 4, 6, "#6d5cf0"); r(0, 4, 2, 6, "#d9a98a"); r(6, 4, 2, 6, "#d9a98a");
+            r(2, 10, 2, 6, "#2b2f6b"); r(4, 10, 2, 6, "#2b2f6b");
+            return;
         }
-        return pm;
-    };
-    QIcon ic;
-    ic.addPixmap(make(QColor("#a9bff5")), QIcon::Normal, QIcon::Off);
-    ic.addPixmap(make(QColor("#ffffff")), QIcon::Normal, QIcon::On);
-    return ic;
-}
+        QPixmap s = pix.scaled(box.size(), Qt::KeepAspectRatio, Qt::FastTransformation);
+        p.drawPixmap(box.left() + (box.width() - s.width()) / 2, box.top() + (box.height() - s.height()) / 2, s);
+    }
+};
+
+// ------------------------------------------------------------------ Verlaufs-Knopf (Spielen)
+class GButton : public QPushButton {
+public:
+    QString sub;
+    GButton() { setCursor(Qt::PointingHandCursor); setFixedHeight(64); setMinimumWidth(280); setAttribute(Qt::WA_Hover); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
+        QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
+        QLinearGradient g(r.topLeft(), r.topRight());
+        if (isEnabled()) {
+            QColor a = kViolet, b = kCyan;
+            if (underMouse()) { a = a.lighter(115); b = b.lighter(115); }
+            g.setColorAt(0, a); g.setColorAt(1, b);
+        } else { g.setColorAt(0, QColor("#2a2940")); g.setColorAt(1, QColor("#2a2940")); }
+        p.setPen(Qt::NoPen); p.setBrush(g); p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+        p.setPen(isEnabled() ? Qt::white : QColor("#777a99"));
+        QFont f = font(); f.setPixelSize(19); f.setBold(true); f.setLetterSpacing(QFont::AbsoluteSpacing, 3); p.setFont(f);
+        QRectF top = r.adjusted(0, sub.isEmpty() ? 0 : 7, 0, sub.isEmpty() ? 0 : -18);
+        p.drawText(top, Qt::AlignCenter, text());
+        if (!sub.isEmpty()) {
+            QFont s = font(); s.setPixelSize(11); p.setFont(s); p.setPen(QColor(255, 255, 255, isEnabled() ? 200 : 110));
+            p.drawText(r.adjusted(0, 30, 0, 0), Qt::AlignHCenter | Qt::AlignTop, sub);
+        }
+    }
+};
+
+// ------------------------------------------------------------------ Instanz-Karte
+class Card : public QFrame {
+public:
+    std::function<void()> onClick;
+    Card() { setObjectName("icard"); setCursor(Qt::PointingHandCursor); }
+    void setSelected(bool s) { setProperty("sel", s); style()->unpolish(this); style()->polish(this); }
+protected:
+    void mousePressEvent(QMouseEvent *) override { if (onClick) onClick(); }
+};
 
 static QIcon serverIcon() {
     QPixmap pm(28, 28); pm.fill(Qt::transparent);
-    QPainter p(&pm); p.setPen(Qt::NoPen); p.setBrush(QColor("#2a3e78"));
-    p.drawRect(2, 3, 24, 10); p.drawRect(2, 15, 24, 10); p.setBrush(QColor("#7f9bf0"));
-    p.drawRect(5, 6, 4, 4); p.drawRect(5, 18, 4, 4);
+    QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing); p.setPen(Qt::NoPen);
+    p.setBrush(QColor(139, 92, 246, 90)); p.drawRoundedRect(QRectF(3, 4, 22, 9), 3, 3); p.drawRoundedRect(QRectF(3, 15, 22, 9), 3, 3);
+    p.setBrush(kCyan); p.drawEllipse(QPointF(8, 8.5), 1.8, 1.8); p.drawEllipse(QPointF(8, 19.5), 1.8, 1.8);
     return QIcon(pm);
 }
+
+static const char *kStyle = R"(
+* { color:#e9e9f5; font-family:'Inter','Noto Sans','DejaVu Sans',sans-serif; font-size:13px; }
+QMainWindow, QWidget#root { background:#0b0a15; }
+QFrame#glass { background:rgba(255,255,255,0.045); border:1px solid rgba(255,255,255,0.09); border-radius:16px; }
+QFrame#icard { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:14px; }
+QFrame#icard:hover { background:rgba(255,255,255,0.075); }
+QFrame#icard[sel="true"] { background:rgba(139,92,246,0.20); border:1px solid #8b5cf6; }
+QLabel { background:transparent; }
+QLabel#brand { font-size:16px; font-weight:700; letter-spacing:4px; }
+QLabel#h1 { font-size:26px; font-weight:700; }
+QLabel#h2 { font-size:11px; font-weight:700; letter-spacing:3px; color:#8e92b5; }
+QLabel#muted { color:#8e92b5; }
+QLabel#pill { background:rgba(34,211,238,0.12); color:#7ae8f7; border-radius:10px; padding:3px 12px; font-size:11px; font-weight:600; }
+QPushButton#nav { background:transparent; border:none; border-radius:16px; padding:8px 18px; color:#9aa0c3; font-weight:600; }
+QPushButton#nav:hover { color:#ffffff; }
+QPushButton#nav:checked { background:rgba(139,92,246,0.22); color:#ffffff; }
+QPushButton#chip { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.10); border-radius:18px; padding:7px 16px 7px 10px; font-weight:600; }
+QPushButton#chip:hover { background:rgba(255,255,255,0.13); }
+QPushButton { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.10); border-radius:10px; padding:8px 16px; font-weight:600; }
+QPushButton:hover { background:rgba(255,255,255,0.13); }
+QPushButton:disabled { color:#6b6e8e; }
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:rgba(0,0,0,0.30); border:1px solid rgba(255,255,255,0.10); border-radius:10px; padding:8px; selection-background-color:#8b5cf6; }
+QComboBox::drop-down { border:none; width:22px; }
+QListWidget { background:transparent; border:none; outline:0; }
+QListWidget::item { padding:9px 8px; border-radius:10px; }
+QListWidget::item:hover { background:rgba(255,255,255,0.07); }
+QListWidget::item:selected { background:rgba(139,92,246,0.25); }
+QProgressBar { background:rgba(255,255,255,0.08); border:none; border-radius:3px; max-height:6px; min-height:6px; }
+QProgressBar::chunk { background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #8b5cf6,stop:1 #22d3ee); border-radius:3px; }
+QMenu { background:#15142a; border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:6px; } QMenu::item { padding:8px 22px; border-radius:6px; } QMenu::item:selected { background:rgba(139,92,246,0.35); }
+QScrollBar:vertical { background:transparent; width:8px; } QScrollBar::handle:vertical { background:rgba(255,255,255,0.15); border-radius:4px; }
+QScrollBar::add-line, QScrollBar::sub-line { height:0; }
+)";
 
 // ------------------------------------------------------------------ Aufbau
 MainWindow::MainWindow() {
     setWindowTitle(QString("WingClient %1").arg(WING_VERSION));
-    resize(1280, 790);
+    resize(1240, 780);
     setStyleSheet(kStyle);
     nam_ = new QNetworkAccessManager(this);
 
-    auto *rootW = new QWidget; rootW->setObjectName("root");
-    auto *root = new QHBoxLayout(rootW); root->setContentsMargins(0, 0, 0, 0); root->setSpacing(0);
+    auto *back = new Backdrop; back->setObjectName("root");
+    auto *root = new QVBoxLayout(back); root->setContentsMargins(28, 18, 28, 22); root->setSpacing(18);
 
-    // Seitenleiste
-    auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(104);
-    auto *sl = new QVBoxLayout(side); sl->setContentsMargins(10, 14, 10, 14); sl->setSpacing(8);
-    auto *logo = new QLabel("⚡"); logo->setAlignment(Qt::AlignCenter); logo->setStyleSheet("font-size:34px;color:#fff;");
-    sl->addWidget(logo); sl->addSpacing(18);
-    const char *names[] = {"PLAY", "PROFILES", "MODS", "SKINS", "CAPES"};
-    auto styleBtn = [](QToolButton *b, int kind, const char *label) {
-        b->setText(label); b->setIcon(navIcon(kind)); b->setIconSize(QSize(34, 34)); b->setCheckable(true);
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon); b->setMinimumHeight(74); b->setCursor(Qt::PointingHandCursor);
-    };
-    for (int i = 0; i < 5; ++i) {
-        auto *b = new QToolButton; styleBtn(b, i, names[i]);
-        connect(b, &QToolButton::clicked, this, [this, i] { showPage(i); });
-        nav_ << b; sl->addWidget(b);
+    // Kopfleiste: Logo | Navigation | Konto
+    auto *bar = new QHBoxLayout; bar->setSpacing(10);
+    auto *brandBox = new QHBoxLayout; brandBox->setSpacing(10);
+    auto *brand = new QLabel("WINGCLIENT"); brand->setObjectName("brand");
+    brandBox->addWidget(new WingLogo); brandBox->addWidget(brand);
+    auto *brandW = new QWidget; brandW->setLayout(brandBox); brandW->setFixedWidth(220);
+    bar->addWidget(brandW);
+    bar->addStretch(1);
+    const char *names[] = {"Spielen", "Profile", "Mods", "Skins", "Log", "Einstellungen"};
+    for (int i = 0; i < 6; ++i) {
+        auto *b = new QPushButton(names[i]); b->setObjectName("nav"); b->setCheckable(true); b->setCursor(Qt::PointingHandCursor);
+        connect(b, &QPushButton::clicked, this, [this, i] { showPage(i); });
+        nav_ << b; bar->addWidget(b);
     }
-    sl->addStretch();
-    auto *setBtn = new QToolButton; styleBtn(setBtn, 5, "SETTINGS");
-    connect(setBtn, &QToolButton::clicked, this, [this] { showPage(5); });
-    nav_ << setBtn; sl->addWidget(setBtn);
-    root->addWidget(side);
+    bar->addStretch(1);
+    acct_ = new QPushButton; acct_->setObjectName("chip"); acct_->setCursor(Qt::PointingHandCursor); acct_->setIconSize(QSize(22, 22));
+    acct_->setFixedWidth(220);
+    connect(acct_, &QPushButton::clicked, this, &MainWindow::accountMenu);
+    bar->addWidget(acct_);
+    root->addLayout(bar);
 
-    // Inhalt: Hintergrund + oben Leiste + Seiten
-    auto *bg = new BgWidget;
-    auto *cl = new QVBoxLayout(bg); cl->setContentsMargins(0, 0, 0, 0); cl->setSpacing(0);
-    auto *top = new QFrame; top->setObjectName("top"); top->setFixedHeight(78);
-    auto *tl = new QHBoxLayout(top); tl->setContentsMargins(34, 8, 20, 8);
-    auto *tv = new QVBoxLayout; tv->setSpacing(0);
-    titleLbl_ = new QLabel("WINGCLIENT"); titleLbl_->setObjectName("brand");
-    subLbl_ = new QLabel; subLbl_->setObjectName("sub");
-    tv->addStretch(); tv->addWidget(titleLbl_); tv->addWidget(subLbl_); tv->addStretch();
-    tl->addLayout(tv); tl->addStretch();
-    auto *logBtn = new QPushButton("▤ LOG"); connect(logBtn, &QPushButton::clicked, this, [this] { showPage(6); });
-    instBtn_ = new QPushButton("NO INSTANCES"); instBtn_->setMinimumWidth(180); connect(instBtn_, &QPushButton::clicked, this, &MainWindow::instanceMenu);
-    avatar_ = new QLabel; avatar_->setFixedSize(26, 26);
-    acctBtn_ = new QPushButton; acctBtn_->setMinimumWidth(190); connect(acctBtn_, &QPushButton::clicked, this, &MainWindow::accountMenu);
-    auto *al = new QHBoxLayout(acctBtn_); al->setContentsMargins(8, 0, 8, 0); al->addWidget(avatar_); al->addStretch();
-    tl->addWidget(logBtn); tl->addSpacing(8); tl->addWidget(instBtn_); tl->addSpacing(8); tl->addWidget(acctBtn_);
-    cl->addWidget(top);
-
-    stack_ = new QStackedWidget; stack_->setStyleSheet("QStackedWidget{background:transparent;}");
+    stack_ = new QStackedWidget;
     stack_->addWidget(buildPlayPage());
     stack_->addWidget(buildProfilesPage());
     stack_->addWidget(buildModsPage());
-    stack_->addWidget(buildPlaceholder("SKINS", "Skin-Verwaltung folgt in einer späteren Version.\nDein aktueller Skin wird auf der Play-Seite angezeigt."));
-    stack_->addWidget(buildPlaceholder("CAPES", "Cape-Auswahl folgt.\nLevora-Cosmetics-Capes wählst du im Spiel mit der Taste K."));
-    stack_->addWidget(buildSettingsPage());
+    stack_->addWidget(buildSkinsPage());
     stack_->addWidget(buildLogPage());
-    cl->addWidget(stack_, 1);
-    root->addWidget(bg, 1);
-    setCentralWidget(rootW);
+    stack_->addWidget(buildSettingsPage());
+    root->addWidget(stack_, 1);
+    setCentralWidget(back);
 
     Auth::loadSaved(acc_);
     reloadInstances();
@@ -244,38 +257,32 @@ MainWindow::MainWindow() {
     t->start();
 }
 
+static QFrame *glass() { auto *f = new QFrame; f->setObjectName("glass"); return f; }
+
 QWidget *MainWindow::buildPlayPage() {
     auto *w = new QWidget;
-    auto *h = new QHBoxLayout(w); h->setContentsMargins(28, 24, 28, 24);
+    auto *h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(28);
 
-    auto *center = new QVBoxLayout; center->setSpacing(6);
-    nameLbl_ = new QLabel; nameLbl_->setObjectName("name"); nameLbl_->setAlignment(Qt::AlignCenter);
-    skin_ = new SkinView; skin_->setMinimumSize(260, 380);
-    instLbl_ = new QLabel; instLbl_->setObjectName("muted"); instLbl_->setAlignment(Qt::AlignCenter);
-    launch_ = new QPushButton; launch_->setObjectName("launch");
-    auto *ll = new QVBoxLayout(launch_); ll->setContentsMargins(0, 4, 0, 4); ll->setSpacing(0);
-    auto *l1 = new QLabel("LAUNCH"); l1->setAlignment(Qt::AlignCenter); l1->setStyleSheet("font-size:20px;font-weight:bold;letter-spacing:4px;background:transparent;");
-    l1->setAttribute(Qt::WA_TransparentForMouseEvents);
-    launchSub_ = new QLabel; launchSub_->setAlignment(Qt::AlignCenter); launchSub_->setStyleSheet("color:#9db4f2;font-size:10px;letter-spacing:1px;background:transparent;");
-    launchSub_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    ll->addWidget(l1); ll->addWidget(launchSub_);
-    arrow_ = new QPushButton("▾"); arrow_->setObjectName("arrow");
-    connect(launch_, &QPushButton::clicked, this, [this] { play(); });
-    connect(arrow_, &QPushButton::clicked, this, &MainWindow::instanceMenu);
-    auto *lr = new QHBoxLayout; lr->setSpacing(0); lr->addStretch(); lr->addWidget(launch_); lr->addWidget(arrow_); lr->addStretch();
-    bar_ = new QProgressBar; bar_->setVisible(false); bar_->setMaximumWidth(336); bar_->setTextVisible(false);
-    center->addStretch(1); center->addWidget(nameLbl_, 0, Qt::AlignHCenter); center->addWidget(skin_, 8);
-    center->addWidget(instLbl_); center->addLayout(lr); center->addWidget(bar_, 0, Qt::AlignHCenter); center->addStretch(1);
-    h->addLayout(center, 1);
+    // Links: Held + Spielen
+    auto *left = new QVBoxLayout; left->setSpacing(8);
+    nameLbl_ = new QLabel; nameLbl_->setObjectName("h1"); nameLbl_->setAlignment(Qt::AlignCenter);
+    statusLbl_ = new QLabel; statusLbl_->setObjectName("pill");
+    hero_ = new Hero;
+    play_ = new GButton; play_->setText("SPIELEN");
+    connect(play_, &QPushButton::clicked, this, [this] { play(); });
+    bar_ = new QProgressBar; bar_->setVisible(false); bar_->setTextVisible(false); bar_->setMaximumWidth(280);
+    left->addWidget(nameLbl_); left->addWidget(statusLbl_, 0, Qt::AlignHCenter);
+    left->addWidget(hero_, 1); left->addWidget(play_, 0, Qt::AlignHCenter); left->addWidget(bar_, 0, Qt::AlignHCenter);
+    h->addLayout(left, 5);
 
-    // rechte Leiste: ein ruhiges Panel
-    auto *panel = new QFrame; panel->setObjectName("panel"); panel->setFixedWidth(320);
-    auto *right = new QVBoxLayout(panel); right->setContentsMargins(14, 14, 14, 14); right->setSpacing(8);
-    auto *newsH = new QLabel("NEUIGKEITEN"); newsH->setObjectName("h");
-    auto *news = new QLabel("<b>WingClient 0.2</b><br><span style='color:#8fa3dd'>Neue Oberfläche, Instanzen und Microsoft-Login. Fabric folgt.</span>");
-    news->setObjectName("card"); news->setWordWrap(true);
-    auto *qjH = new QLabel("QUICK JOIN"); qjH->setObjectName("h");
-    servers_ = new QListWidget; servers_->setContextMenuPolicy(Qt::ActionsContextMenu); servers_->setIconSize(QSize(24, 24));
+    // Rechts: Instanzen + Quick Join
+    auto *right = new QVBoxLayout; right->setSpacing(14);
+    auto *ih = new QLabel("INSTANZEN"); ih->setObjectName("h2");
+    auto *iw = new QWidget; cards_ = new QVBoxLayout(iw); cards_->setContentsMargins(0, 0, 0, 0); cards_->setSpacing(10);
+    auto *newBtn = new QPushButton("＋  Neue Instanz"); connect(newBtn, &QPushButton::clicked, this, &MainWindow::newInstance);
+    auto *gl = glass(); auto *gv = new QVBoxLayout(gl); gv->setContentsMargins(16, 14, 16, 14); gv->setSpacing(8);
+    auto *qh = new QLabel("QUICK JOIN"); qh->setObjectName("h2");
+    servers_ = new QListWidget; servers_->setContextMenuPolicy(Qt::ActionsContextMenu); servers_->setIconSize(QSize(22, 22));
     auto *del = new QAction("Server entfernen", servers_);
     connect(del, &QAction::triggered, this, [this] {
         if (!servers_->currentItem()) return;
@@ -284,81 +291,82 @@ QWidget *MainWindow::buildPlayPage() {
     });
     servers_->addAction(del);
     connect(servers_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { play(it->data(Qt::UserRole).toString()); });
-    auto *add = new QPushButton("＋  SERVER HINZUFÜGEN"); connect(add, &QPushButton::clicked, this, &MainWindow::addServer);
-    right->addWidget(newsH); right->addWidget(news); right->addSpacing(10); right->addWidget(qjH); right->addWidget(servers_, 1); right->addWidget(add);
-    h->addWidget(panel);
+    auto *add = new QPushButton("＋  Server hinzufügen"); connect(add, &QPushButton::clicked, this, &MainWindow::addServer);
+    gv->addWidget(qh); gv->addWidget(servers_, 1); gv->addWidget(add);
+    right->addWidget(ih); right->addWidget(iw); right->addWidget(newBtn, 0, Qt::AlignLeft); right->addSpacing(6); right->addWidget(gl, 1);
+    auto *rw = new QWidget; rw->setFixedWidth(400); rw->setLayout(right);
+    h->addWidget(rw);
     return w;
 }
 
 QWidget *MainWindow::buildProfilesPage() {
     auto *w = new QWidget;
-    auto *h = new QHBoxLayout(w); h->setContentsMargins(30, 24, 30, 24); h->setSpacing(20);
-    auto *l = new QVBoxLayout;
-    auto *hd = new QLabel("PROFILES"); hd->setObjectName("h");
-    list_ = new QListWidget; list_->setFixedWidth(260);
-    auto *nb = new QPushButton("＋ Neue Instanz"); connect(nb, &QPushButton::clicked, this, &MainWindow::newInstance);
-    l->addWidget(hd); l->addWidget(list_, 1); l->addWidget(nb);
-    h->addLayout(l);
-    auto *r = new QVBoxLayout;
-    profTitle_ = new QLabel("Keine Instanz gewählt"); profTitle_->setObjectName("brand");
+    auto *h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(20);
+    auto *lg = glass(); lg->setFixedWidth(280); auto *lv = new QVBoxLayout(lg); lv->setContentsMargins(14, 14, 14, 14);
+    auto *hd = new QLabel("PROFILE"); hd->setObjectName("h2");
+    list_ = new QListWidget;
+    auto *nb = new QPushButton("＋  Neue Instanz"); connect(nb, &QPushButton::clicked, this, &MainWindow::newInstance);
+    lv->addWidget(hd); lv->addWidget(list_, 1); lv->addWidget(nb);
+    h->addWidget(lg);
+    auto *rg = glass(); auto *r = new QVBoxLayout(rg); r->setContentsMargins(24, 22, 24, 22); r->setSpacing(14);
+    profTitle_ = new QLabel("Keine Instanz gewählt"); profTitle_->setObjectName("h1");
     version_ = new QComboBox; version_->setEditable(true);
     ram_ = new QSpinBox; ram_->setRange(512, 65536); ram_->setSingleStep(512); ram_->setSuffix(" MB");
-    java_ = new QLineEdit; java_->setPlaceholderText("automatisch suchen (z. B. /usr/lib/jvm/java-21-openjdk/bin/java)");
+    java_ = new QLineEdit; java_->setPlaceholderText("automatisch suchen  (z. B. /usr/lib/jvm/java-21-openjdk/bin/java)");
     jvm_ = new QLineEdit; jvm_->setPlaceholderText("zusätzliche JVM-Argumente");
-    auto *form = new QFormLayout; form->setLabelAlignment(Qt::AlignLeft);
+    auto *form = new QFormLayout; form->setVerticalSpacing(12); form->setLabelAlignment(Qt::AlignLeft);
     form->addRow("Minecraft-Version", version_); form->addRow("Arbeitsspeicher", ram_); form->addRow("Java", java_); form->addRow("JVM-Argumente", jvm_);
     save_ = new QPushButton("Speichern"); del_ = new QPushButton("Löschen");
     auto *bl = new QHBoxLayout; bl->addWidget(save_); bl->addWidget(del_); bl->addStretch();
-    r->addWidget(profTitle_); r->addSpacing(10); r->addLayout(form); r->addLayout(bl); r->addStretch();
-    h->addLayout(r, 1);
-    connect(list_, &QListWidget::currentRowChanged, this, &MainWindow::onSelect);
+    r->addWidget(profTitle_); r->addLayout(form); r->addLayout(bl); r->addStretch();
+    h->addWidget(rg, 1);
+    connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0 && list_->item(row)) setActive(list_->item(row)->text());
+    });
     connect(save_, &QPushButton::clicked, this, &MainWindow::saveInstance);
     connect(del_, &QPushButton::clicked, this, &MainWindow::deleteInstance);
     return w;
 }
 
 QWidget *MainWindow::buildModsPage() {
-    auto *w = new QWidget;
-    auto *v = new QVBoxLayout(w); v->setContentsMargins(30, 24, 30, 24);
-    auto *hd = new QLabel("MODS DER AKTIVEN INSTANZ"); hd->setObjectName("h");
+    auto *g = glass(); auto *v = new QVBoxLayout(g); v->setContentsMargins(24, 22, 24, 22); v->setSpacing(12);
+    auto *hd = new QLabel("MODS DER AKTIVEN INSTANZ"); hd->setObjectName("h2");
     mods_ = new QListWidget;
     auto *open = new QPushButton("Mods-Ordner öffnen");
     connect(open, &QPushButton::clicked, this, [this] {
-        Instance i = selectedForPlay(); if (i.name.isEmpty()) return;
+        Instance i = activeInstance(); if (i.name.isEmpty()) return;
         QString d = i.dir() + "/minecraft/mods"; QDir().mkpath(d); QDesktopServices::openUrl(QUrl::fromLocalFile(d));
     });
-    auto *hint = new QLabel("Lege Fabric-Mods (.jar) in den Ordner. Fabric-Installation und Mod-Download folgen.");
-    hint->setStyleSheet("color:#7f94cf;");
+    auto *hint = new QLabel("Lege Fabric-Mods (.jar) in den Ordner. Fabric-Installation und Mod-Download folgen."); hint->setObjectName("muted");
     v->addWidget(hd); v->addWidget(mods_, 1); v->addWidget(hint); v->addWidget(open, 0, Qt::AlignLeft);
-    return w;
+    return g;
 }
 
-QWidget *MainWindow::buildPlaceholder(const QString &title, const QString &text) {
-    auto *w = new QWidget; auto *v = new QVBoxLayout(w); v->setContentsMargins(30, 24, 30, 24);
-    auto *h = new QLabel(title); h->setObjectName("brand");
-    auto *t = new QLabel(text); t->setObjectName("card"); t->setWordWrap(true);
+QWidget *MainWindow::buildSkinsPage() {
+    auto *g = glass(); auto *v = new QVBoxLayout(g); v->setContentsMargins(24, 22, 24, 22);
+    auto *h = new QLabel("Skins & Capes"); h->setObjectName("h1");
+    auto *t = new QLabel("Die Verwaltung folgt in einer späteren Version.\nDein aktueller Skin wird auf der Startseite angezeigt, Cosmetics wählst du im Spiel mit der Taste K."); t->setObjectName("muted");
     v->addWidget(h); v->addWidget(t); v->addStretch();
-    return w;
-}
-
-QWidget *MainWindow::buildSettingsPage() {
-    auto *w = new QWidget; auto *v = new QVBoxLayout(w); v->setContentsMargins(30, 24, 30, 24);
-    auto *h = new QLabel("SETTINGS"); h->setObjectName("brand");
-    auto *id = new QLineEdit(Auth::clientId()); id->setPlaceholderText("Azure Application-(client)-ID");
-    connect(id, &QLineEdit::editingFinished, this, [id] { Auth::setClientId(id->text()); });
-    auto *form = new QFormLayout; form->addRow("Azure-Client-ID", id);
-    auto *info = new QLabel("App-Registrierung: „Nur persönliche Microsoft-Konten“, „Öffentliche Clientflows zulassen“ = Ja.\nDaten liegen in ~/.local/share/wingclient");
-    info->setStyleSheet("color:#7f94cf;");
-    v->addWidget(h); v->addSpacing(10); v->addLayout(form); v->addWidget(info); v->addStretch();
-    return w;
+    return g;
 }
 
 QWidget *MainWindow::buildLogPage() {
-    auto *w = new QWidget; auto *v = new QVBoxLayout(w); v->setContentsMargins(30, 24, 30, 24);
-    auto *h = new QLabel("LOG"); h->setObjectName("brand");
+    auto *g = glass(); auto *v = new QVBoxLayout(g); v->setContentsMargins(24, 22, 24, 22);
+    auto *h = new QLabel("LOG"); h->setObjectName("h2");
     log_ = new QPlainTextEdit; log_->setReadOnly(true); log_->setMaximumBlockCount(4000);
     v->addWidget(h); v->addWidget(log_, 1);
-    return w;
+    return g;
+}
+
+QWidget *MainWindow::buildSettingsPage() {
+    auto *g = glass(); auto *v = new QVBoxLayout(g); v->setContentsMargins(24, 22, 24, 22); v->setSpacing(14);
+    auto *h = new QLabel("Einstellungen"); h->setObjectName("h1");
+    auto *id = new QLineEdit(Auth::clientId()); id->setPlaceholderText("Azure Application-(client)-ID");
+    connect(id, &QLineEdit::editingFinished, this, [id] { Auth::setClientId(id->text()); });
+    auto *form = new QFormLayout; form->addRow("Azure-Client-ID", id);
+    auto *info = new QLabel("App-Registrierung: „Nur persönliche Microsoft-Konten“, „Öffentliche Clientflows zulassen“ = Ja.\nDaten liegen in ~/.local/share/wingclient"); info->setObjectName("muted");
+    v->addWidget(h); v->addLayout(form); v->addWidget(info); v->addStretch();
+    return g;
 }
 
 // ------------------------------------------------------------------ Logik
@@ -370,19 +378,72 @@ void MainWindow::showPage(int i) {
 
 void MainWindow::appendLog(const QString &s) { log_->appendPlainText(s); }
 
+Instance MainWindow::activeInstance() const {
+    for (const Instance &i : Instance::loadAll()) if (i.name == active_) return i;
+    return Instance();
+}
+
+Instance MainWindow::current() const {
+    Instance i;
+    if (active_.isEmpty()) return i;
+    i.name = active_;
+    i.mcVersion = version_->currentText().trimmed();
+    i.ramMb = ram_->value(); i.javaPath = java_->text().trimmed(); i.jvmArgs = jvm_->text().trimmed();
+    return i;
+}
+
 void MainWindow::reloadInstances(const QString &select) {
+    QString want = select.isEmpty() ? active_ : select;
     list_->blockSignals(true);
     list_->clear();
-    const QList<Instance> all = Instance::loadAll();
-    for (const Instance &i : all) list_->addItem(i.name);
+    for (const Instance &i : Instance::loadAll()) list_->addItem(i.name);
     list_->blockSignals(false);
-    QString want = select.isEmpty() ? active_ : select;
-    int row = 0;
-    for (int r = 0; r < list_->count(); ++r) if (list_->item(r)->text() == want) row = r;
-    if (list_->count()) list_->setCurrentRow(row);
-    active_ = list_->count() ? list_->item(row)->text() : QString();
-    onSelect();
+    QString pick;
+    for (int r = 0; r < list_->count(); ++r) if (list_->item(r)->text() == want) pick = want;
+    if (pick.isEmpty() && list_->count()) pick = list_->item(0)->text();
+    setActive(pick);
+}
+
+void MainWindow::setActive(const QString &name) {
+    active_ = name;
+    list_->blockSignals(true);
+    list_->setCurrentRow(-1);
+    for (int r = 0; r < list_->count(); ++r) if (list_->item(r)->text() == name) list_->setCurrentRow(r);
+    list_->blockSignals(false);
+    fillEditor();
+    rebuildCards();
     refreshTop();
+}
+
+void MainWindow::fillEditor() {
+    bool has = !active_.isEmpty();
+    for (QWidget *x : {(QWidget *)version_, (QWidget *)ram_, (QWidget *)java_, (QWidget *)jvm_, (QWidget *)save_, (QWidget *)del_}) x->setEnabled(has && !busy_);
+    if (!has) { profTitle_->setText("Keine Instanz gewählt"); return; }
+    Instance i = activeInstance();
+    profTitle_->setText(i.name);
+    version_->setCurrentText(i.mcVersion); ram_->setValue(i.ramMb); java_->setText(i.javaPath); jvm_->setText(i.jvmArgs);
+}
+
+void MainWindow::rebuildCards() {
+    while (QLayoutItem *it = cards_->takeAt(0)) { if (it->widget()) it->widget()->deleteLater(); delete it; }
+    const QList<Instance> all = Instance::loadAll();
+    if (all.isEmpty()) {
+        auto *l = new QLabel("Noch keine Instanz.\nLege eine an, um loszulegen."); l->setObjectName("muted");
+        cards_->addWidget(l);
+        return;
+    }
+    for (const Instance &i : all) {
+        auto *c = new Card;
+        auto *row = new QHBoxLayout(c); row->setContentsMargins(16, 12, 16, 12);
+        auto *col = new QVBoxLayout; col->setSpacing(2);
+        auto *n = new QLabel(i.name); n->setStyleSheet("font-weight:700;font-size:14px;");
+        auto *s = new QLabel(QString("Minecraft %1  ·  %2 GB").arg(i.mcVersion).arg(i.ramMb / 1024.0, 0, 'f', 1)); s->setObjectName("muted");
+        n->setAttribute(Qt::WA_TransparentForMouseEvents); s->setAttribute(Qt::WA_TransparentForMouseEvents);
+        col->addWidget(n); col->addWidget(s); row->addLayout(col, 1);
+        c->setSelected(i.name == active_);
+        c->onClick = [this, nm = i.name] { if (!busy_) setActive(nm); };
+        cards_->addWidget(c);
+    }
 }
 
 void MainWindow::reloadServers() {
@@ -401,51 +462,20 @@ void MainWindow::addServer() {
     st.setValue("servers", l); reloadServers();
 }
 
-Instance MainWindow::current() const {
-    Instance i;
-    if (!list_->currentItem()) return i;
-    i.name = list_->currentItem()->text();
-    i.mcVersion = version_->currentText().trimmed();
-    i.ramMb = ram_->value(); i.javaPath = java_->text().trimmed(); i.jvmArgs = jvm_->text().trimmed();
-    return i;
-}
-
-Instance MainWindow::selectedForPlay() const {
-    for (const Instance &i : Instance::loadAll()) if (i.name == active_) return i;
-    return Instance();
-}
-
-void MainWindow::onSelect() {
-    bool has = list_->currentItem();
-    for (QWidget *x : {(QWidget *)version_, (QWidget *)ram_, (QWidget *)java_, (QWidget *)jvm_, (QWidget *)save_, (QWidget *)del_}) x->setEnabled(has && !busy_);
-    if (!has) { profTitle_->setText("Keine Instanz gewählt"); return; }
-    active_ = list_->currentItem()->text();
-    for (const Instance &i : Instance::loadAll()) {
-        if (i.name != active_) continue;
-        profTitle_->setText(i.name.toUpper());
-        version_->setCurrentText(i.mcVersion); ram_->setValue(i.ramMb); java_->setText(i.javaPath); jvm_->setText(i.jvmArgs);
-    }
-    refreshTop();
-}
-
 void MainWindow::refreshTop() {
-    Instance i = selectedForPlay();
+    Instance i = activeInstance();
     bool in = !acc_.refreshToken.isEmpty();
-    QString nm = in ? acc_.name : qEnvironmentVariable("USER", "Player");
-    nameLbl_->setText("⚡ " + nm);
-    acctBtn_->setText(in ? "      " + acc_.name.toUpper() + "  ▾" : "      OFFLINE  ▾");
-    instBtn_->setText(i.name.isEmpty() ? "NO INSTANCES" : i.name.toUpper() + "  ▾");
-    instLbl_->setText(i.name.isEmpty() ? "LEGE UNTER PROFILES EINE INSTANZ AN" : i.name.toUpper());
-    launchSub_->setText(i.name.isEmpty() ? "KEINE INSTANZ" : "MC " + i.mcVersion + (in ? "" : "  ·  OFFLINE"));
-    int n = Instance::loadAll().size();
-    subLbl_->setText(QString("■ %1 INSTANZ%2").arg(n).arg(n == 1 ? "" : "EN"));
-    launch_->setEnabled(!i.name.isEmpty() && !busy_);
-    arrow_->setEnabled(!busy_);
+    nameLbl_->setText(in ? acc_.name : qEnvironmentVariable("USER", "Player"));
+    statusLbl_->setText(in ? "● Microsoft-Konto verbunden" : "● Offline-Modus");
+    acct_->setText(in ? acc_.name : "Anmelden");
+    play_->sub = i.name.isEmpty() ? "Keine Instanz" : i.name + "  ·  " + i.mcVersion;
+    play_->setEnabled(!i.name.isEmpty() && !busy_);
+    play_->update();
 }
 
 void MainWindow::refreshMods() {
     mods_->clear();
-    Instance i = selectedForPlay();
+    Instance i = activeInstance();
     if (i.name.isEmpty()) return;
     for (const QString &f : QDir(i.dir() + "/minecraft/mods").entryList({"*.jar"}, QDir::Files)) mods_->addItem(f);
     if (!mods_->count()) mods_->addItem("(keine Mods installiert)");
@@ -460,22 +490,8 @@ void MainWindow::loadSkin() {
             r->deleteLater(); if (!pm.isNull()) done(pm);
         });
     };
-    fetch("https://mc-heads.net/body/" + who + "/400", [this](const QPixmap &pm) { skin_->pix = pm; skin_->update(); });
-    fetch("https://mc-heads.net/avatar/" + who + "/64", [this](const QPixmap &pm) { avatar_->setPixmap(pm.scaled(26, 26, Qt::KeepAspectRatio, Qt::FastTransformation)); });
-}
-
-void MainWindow::instanceMenu() {
-    QMenu m(this);
-    for (const Instance &i : Instance::loadAll()) {
-        QAction *a = m.addAction(i.name + "   (" + i.mcVersion + ")");
-        connect(a, &QAction::triggered, this, [this, n = i.name] {
-            for (int r = 0; r < list_->count(); ++r) if (list_->item(r)->text() == n) list_->setCurrentRow(r);
-        });
-    }
-    if (m.isEmpty()) m.addAction("Keine Instanzen")->setEnabled(false);
-    m.addSeparator();
-    connect(m.addAction("＋ Neue Instanz …"), &QAction::triggered, this, &MainWindow::newInstance);
-    m.exec(QCursor::pos());
+    fetch("https://mc-heads.net/body/" + who + "/500", [this](const QPixmap &pm) { hero_->pix = pm; hero_->update(); });
+    fetch("https://mc-heads.net/avatar/" + who + "/64", [this](const QPixmap &pm) { acct_->setIcon(QIcon(pm)); });
 }
 
 void MainWindow::accountMenu() {
@@ -493,8 +509,8 @@ void MainWindow::accountMenu() {
                     QMetaObject::invokeMethod(this, [this, code, uri] {
                         QGuiApplication::clipboard()->setText(code);
                         appendLog("Gehe auf " + uri + " und gib den Code ein: " + code + "  (in der Zwischenablage)");
-                        QMessageBox::information(this, "Microsoft-Login", "Gib auf der geöffneten Seite diesen Code ein:\n\n" + code + "\n\n(Code ist in der Zwischenablage)");
                         QDesktopServices::openUrl(QUrl(uri));
+                        QMessageBox::information(this, "Microsoft-Login", "Gib auf der geöffneten Seite diesen Code ein:\n\n" + code + "\n\n(Code ist in der Zwischenablage)");
                     });
                 });
                 QMetaObject::invokeMethod(this, [this, a, ok, err] {
@@ -531,7 +547,7 @@ void MainWindow::newInstance() {
 void MainWindow::saveInstance() {
     Instance i = current();
     if (i.name.isEmpty()) return;
-    i.save(); appendLog("Gespeichert: " + i.name); refreshTop();
+    i.save(); appendLog("Gespeichert: " + i.name); rebuildCards(); refreshTop();
 }
 
 void MainWindow::deleteInstance() {
@@ -541,10 +557,10 @@ void MainWindow::deleteInstance() {
     i.remove(); active_.clear(); reloadInstances();
 }
 
-void MainWindow::setBusy(bool b) { busy_ = b; bar_->setVisible(b); onSelect(); refreshTop(); }
+void MainWindow::setBusy(bool b) { busy_ = b; bar_->setVisible(b); fillEditor(); refreshTop(); }
 
 void MainWindow::play(const QString &quickJoin) {
-    Instance inst = selectedForPlay();
+    Instance inst = activeInstance();
     if (inst.name.isEmpty() || busy_) return;
     setBusy(true);
     bar_->setRange(0, 0);
@@ -561,7 +577,7 @@ void MainWindow::play(const QString &quickJoin) {
         bool ok = launcher->run(inst, acc, err, quickJoin);
         QMetaObject::invokeMethod(this, [this, ok, err, launcher] {
             appendLog(ok ? "Spiel beendet." : "Fehler: " + err);
-            if (!ok) showPage(6);
+            if (!ok) showPage(4);
             launcher->deleteLater();
             setBusy(false);
         });
