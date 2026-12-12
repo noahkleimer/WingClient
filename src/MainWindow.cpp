@@ -110,10 +110,10 @@ QFrame#panel { background:rgba(5,10,26,0.82); border:1px solid #1f3a80; }
 QPushButton { background:#0a1432; border:1px solid #2b52b8; border-radius:0; padding:8px 14px; font-weight:bold; letter-spacing:1px; }
 QPushButton:hover { background:#122450; }
 QPushButton:disabled { color:#52608a; border-color:#1b2a58; }
-QPushButton#launch { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:300px; min-height:50px; }
+QPushButton#launch { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:300px; min-height:60px; max-height:60px; }
 QPushButton#launch:hover { background:#1a3b8c; }
 QPushButton#launch:disabled { background:#0c1738; border:1px solid #1f3a80; border-bottom:3px solid #2b4a98; }
-QPushButton#arrow { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:36px; max-width:36px; min-height:50px; padding:0; }
+QPushButton#arrow { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:36px; max-width:36px; min-height:60px; max-height:60px; padding:0; }
 QListWidget { background:transparent; border:none; outline:0; }
 QListWidget::item { padding:7px 6px; border:none; }
 QListWidget::item:selected, QListWidget::item:hover { background:rgba(80,130,255,40); }
