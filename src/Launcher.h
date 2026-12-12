@@ -9,7 +9,7 @@ class Launcher : public QObject {
     Q_OBJECT
 public:
     static bool fetchVersions(QStringList &releases, QString &err);   // blockierend
-    bool run(const Instance &inst, const Account &acc, QString &err);
+    bool run(const Instance &inst, const Account &acc, QString &err, const QString &quickJoin = {});
 signals:
     void log(const QString &line);
     void progress(int done, int total);

@@ -89,7 +89,7 @@ QString Launcher::findJava(int major, const QString &configured) const {
     return best.isEmpty() ? QString("java") : best;
 }
 
-bool Launcher::run(const Instance &inst, const Account &acc, QString &err) {
+bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const QString &quickJoin) {
     const QString root = wingDir();
     emit log("Lade Versionsliste …");
     auto m = Http::get(QUrl(kManifest));
@@ -201,6 +201,11 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err) {
             for (auto it = vars.begin(); it != vars.end(); ++it) a.replace("${" + it.key() + "}", it.value());
             game << a;
         }
+    }
+    if (!quickJoin.isEmpty()) {
+        const int minor = inst.mcVersion.section('.', 1, 1).toInt();
+        if (minor >= 20) game << "--quickPlayMultiplayer" << quickJoin;
+        else { game << "--server" << quickJoin.section(':', 0, 0); if (quickJoin.contains(':')) game << "--port" << quickJoin.section(':', 1, 1); }
     }
     int major = ver["javaVersion"].toObject()["majorVersion"].toInt(8);
     QString java = findJava(major, inst.javaPath);
