@@ -35,6 +35,9 @@
 #include <QAction>
 #include <QCursor>
 #include <QtMath>
+#include <QIcon>
+#include <QPolygonF>
+#include <QPixmap>
 
 // ------------------------------------------------------------------ Hintergrund: Raster + Schneeflocken
 class BgWidget : public QWidget {
@@ -92,30 +95,73 @@ protected:
 static const char *kStyle = R"(
 * { color:#e6ecff; font-family:'DejaVu Sans Mono','Monospace'; font-size:12px; }
 QMainWindow, QWidget#root { background:#070d1f; }
-QFrame#sidebar { background:#16358a; border-right:1px solid #2a4fb8; }
-QToolButton { background:transparent; border:2px solid transparent; border-radius:3px; padding:10px 4px; font-weight:bold; font-size:10px; color:#9db4f2; }
-QToolButton:hover { background:#1f449f; }
-QToolButton:checked { background:#2850b8; border:2px solid #7aa2ff; color:#ffffff; }
-QFrame#top { background:rgba(8,14,34,0.85); border-bottom:1px solid #1d3270; }
-QLabel#brand { font-size:17px; font-weight:bold; letter-spacing:2px; }
-QLabel#sub { color:#5fe08a; font-size:10px; }
-QLabel#name { font-size:26px; font-weight:bold; background:rgba(0,0,0,110); padding:4px 12px; }
-QLabel#h { color:#8fa8e8; font-size:10px; letter-spacing:2px; }
-QLabel#card { background:#0d1a3d; border:1px solid #223c8a; padding:12px; }
-QPushButton { background:#101f48; border:1px solid #2b4aa8; border-radius:2px; padding:8px 14px; }
-QPushButton:hover { background:#18306e; }
-QPushButton:disabled { color:#5d6a90; border-color:#1d2a55; }
-QPushButton#launch { background:#17327a; border:1px solid #3d68e0; border-bottom:3px solid #6f9bff; font-size:18px; font-weight:bold; letter-spacing:2px; padding:12px 80px; }
-QPushButton#launch:hover { background:#1e3f99; }
-QPushButton#arrow { background:#17327a; border:1px solid #3d68e0; border-bottom:3px solid #6f9bff; padding:12px 16px; }
-QListWidget { background:rgba(8,14,34,0.8); border:1px solid #223c8a; outline:0; }
-QListWidget::item { padding:8px; }
-QListWidget::item:selected, QListWidget::item:hover { background:#1b378c; }
-QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:#0b1636; border:1px solid #2b4aa8; padding:5px; selection-background-color:#3d68e0; }
-QProgressBar { border:1px solid #2b4aa8; background:#0b1636; text-align:center; height:14px; }
+QFrame#sidebar { background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #1c4496,stop:1 #173a82); border-right:1px solid #2c58b8; }
+QToolButton { background:transparent; border:2px solid transparent; padding:8px 2px 6px 2px; font-weight:bold; font-size:9px; letter-spacing:1px; color:#a9bff5; }
+QToolButton:hover { background:rgba(255,255,255,18); }
+QToolButton:checked { background:rgba(255,255,255,26); border:2px solid #8fb2ff; color:#ffffff; }
+QFrame#top { background:rgba(5,10,26,0.88); border-bottom:1px solid #1b3068; }
+QLabel#brand { font-size:19px; font-weight:bold; letter-spacing:3px; color:#ffffff; }
+QLabel#sub { color:#4fd47e; font-size:10px; }
+QLabel#name { font-size:30px; font-weight:bold; color:#ffffff; }
+QLabel#h { color:#8fa8e8; font-size:10px; letter-spacing:3px; font-weight:bold; }
+QLabel#muted { color:#6f86c8; font-size:10px; letter-spacing:2px; }
+QLabel#card { background:#0b1636; border:1px solid #1f3a80; padding:10px; color:#b9c8f2; }
+QFrame#panel { background:rgba(5,10,26,0.82); border:1px solid #1f3a80; }
+QPushButton { background:#0a1432; border:1px solid #2b52b8; border-radius:0; padding:8px 14px; font-weight:bold; letter-spacing:1px; }
+QPushButton:hover { background:#122450; }
+QPushButton:disabled { color:#52608a; border-color:#1b2a58; }
+QPushButton#launch { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:300px; min-height:50px; }
+QPushButton#launch:hover { background:#1a3b8c; }
+QPushButton#launch:disabled { background:#0c1738; border:1px solid #1f3a80; border-bottom:3px solid #2b4a98; }
+QPushButton#arrow { background:#122a68; border:1px solid #3d6ae0; border-bottom:3px solid #6f9bff; min-width:36px; max-width:36px; min-height:50px; padding:0; }
+QListWidget { background:transparent; border:none; outline:0; }
+QListWidget::item { padding:7px 6px; border:none; }
+QListWidget::item:selected, QListWidget::item:hover { background:rgba(80,130,255,40); }
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit { background:#0a1432; border:1px solid #2b52b8; padding:6px; selection-background-color:#3d6ae0; }
+QProgressBar { border:1px solid #2b52b8; background:#0a1432; text-align:center; height:10px; }
 QProgressBar::chunk { background:#4f86ff; }
-QMenu { background:#0d1a3d; border:1px solid #2b4aa8; } QMenu::item { padding:6px 22px; } QMenu::item:selected { background:#1b378c; }
+QMenu { background:#0b1636; border:1px solid #2b52b8; } QMenu::item { padding:7px 24px; } QMenu::item:selected { background:#1b378c; }
 )";
+
+
+// ------------------------------------------------------------------ Vektor-Icons
+static QIcon navIcon(int kind) {
+    auto make = [kind](const QColor &fg) {
+        QPixmap pm(64, 64); pm.fill(Qt::transparent);
+        QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
+        const QColor bg("#1a3f8c");
+        p.setPen(Qt::NoPen); p.setBrush(fg);
+        switch (kind) {
+        case 0: p.drawRoundedRect(QRectF(6, 8, 52, 48), 8, 8); p.setBrush(bg);
+                p.drawPolygon(QPolygonF({QPointF(25, 20), QPointF(25, 44), QPointF(45, 32)})); break;
+        case 1: p.drawRoundedRect(QRectF(4, 10, 56, 44), 6, 6); p.setBrush(bg);
+                p.drawEllipse(QPointF(22, 29), 7, 7); p.drawRect(QRectF(11, 38, 22, 8));
+                p.drawRect(QRectF(38, 24, 16, 4)); p.drawRect(QRectF(38, 33, 16, 4)); p.drawRect(QRectF(38, 42, 10, 4)); break;
+        case 2: for (int i = 0; i < 4; ++i) p.drawRoundedRect(QRectF(6 + (i % 2) * 28, 6 + (i / 2) * 28, 24, 24), 5, 5); break;
+        case 3: p.drawEllipse(QPointF(32, 32), 27, 27); p.setBrush(bg);
+                p.drawEllipse(QPointF(23, 26), 4, 4); p.drawEllipse(QPointF(41, 26), 4, 4);
+                p.setPen(QPen(bg, 4, Qt::SolidLine, Qt::RoundCap)); p.setBrush(Qt::NoBrush); p.drawArc(QRectF(20, 24, 24, 22), 200 * 16, 140 * 16); break;
+        case 4: p.drawRect(QRectF(8, 28, 48, 28)); p.drawPolygon(QPolygonF({QPointF(6, 28), QPointF(14, 8), QPointF(50, 8), QPointF(58, 28)}));
+                p.setBrush(bg); p.drawRect(QRectF(26, 38, 12, 18)); break;
+        default: p.drawEllipse(QPointF(32, 32), 18, 18);
+                for (int i = 0; i < 8; ++i) { p.save(); p.translate(32, 32); p.rotate(i * 45); p.drawRoundedRect(QRectF(-5, -28, 10, 12), 2, 2); p.restore(); }
+                p.setBrush(bg); p.drawEllipse(QPointF(32, 32), 8, 8); break;
+        }
+        return pm;
+    };
+    QIcon ic;
+    ic.addPixmap(make(QColor("#a9bff5")), QIcon::Normal, QIcon::Off);
+    ic.addPixmap(make(QColor("#ffffff")), QIcon::Normal, QIcon::On);
+    return ic;
+}
+
+static QIcon serverIcon() {
+    QPixmap pm(28, 28); pm.fill(Qt::transparent);
+    QPainter p(&pm); p.setPen(Qt::NoPen); p.setBrush(QColor("#2a3e78"));
+    p.drawRect(2, 3, 24, 10); p.drawRect(2, 15, 24, 10); p.setBrush(QColor("#7f9bf0"));
+    p.drawRect(5, 6, 4, 4); p.drawRect(5, 18, 4, 4);
+    return QIcon(pm);
+}
 
 // ------------------------------------------------------------------ Aufbau
 MainWindow::MainWindow() {
@@ -128,20 +174,22 @@ MainWindow::MainWindow() {
     auto *root = new QHBoxLayout(rootW); root->setContentsMargins(0, 0, 0, 0); root->setSpacing(0);
 
     // Seitenleiste
-    auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(100);
-    auto *sl = new QVBoxLayout(side); sl->setContentsMargins(8, 12, 8, 12); sl->setSpacing(6);
-    auto *logo = new QLabel("⚡"); logo->setAlignment(Qt::AlignCenter); logo->setStyleSheet("font-size:30px;color:#fff;");
-    sl->addWidget(logo); sl->addSpacing(14);
-    const char *items[][2] = {{"▶", "PLAY"}, {"▤", "PROFILES"}, {"▦", "MODS"}, {"☺", "SKINS"}, {"♜", "CAPES"}};
+    auto *side = new QFrame; side->setObjectName("sidebar"); side->setFixedWidth(104);
+    auto *sl = new QVBoxLayout(side); sl->setContentsMargins(10, 14, 10, 14); sl->setSpacing(8);
+    auto *logo = new QLabel("⚡"); logo->setAlignment(Qt::AlignCenter); logo->setStyleSheet("font-size:34px;color:#fff;");
+    sl->addWidget(logo); sl->addSpacing(18);
+    const char *names[] = {"PLAY", "PROFILES", "MODS", "SKINS", "CAPES"};
+    auto styleBtn = [](QToolButton *b, int kind, const char *label) {
+        b->setText(label); b->setIcon(navIcon(kind)); b->setIconSize(QSize(34, 34)); b->setCheckable(true);
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon); b->setMinimumHeight(74); b->setCursor(Qt::PointingHandCursor);
+    };
     for (int i = 0; i < 5; ++i) {
-        auto *b = new QToolButton; b->setText(QString("%1\n%2").arg(items[i][0], items[i][1]));
-        b->setCheckable(true); b->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        b->setStyleSheet("font-size:11px;"); b->setMinimumHeight(66);
+        auto *b = new QToolButton; styleBtn(b, i, names[i]);
         connect(b, &QToolButton::clicked, this, [this, i] { showPage(i); });
         nav_ << b; sl->addWidget(b);
     }
     sl->addStretch();
-    auto *setBtn = new QToolButton; setBtn->setText("⚙\nSETTINGS"); setBtn->setCheckable(true); setBtn->setMinimumHeight(60);
+    auto *setBtn = new QToolButton; styleBtn(setBtn, 5, "SETTINGS");
     connect(setBtn, &QToolButton::clicked, this, [this] { showPage(5); });
     nav_ << setBtn; sl->addWidget(setBtn);
     root->addWidget(side);
@@ -198,42 +246,47 @@ MainWindow::MainWindow() {
 
 QWidget *MainWindow::buildPlayPage() {
     auto *w = new QWidget;
-    auto *h = new QHBoxLayout(w); h->setContentsMargins(24, 24, 24, 24);
+    auto *h = new QHBoxLayout(w); h->setContentsMargins(28, 24, 28, 24);
 
-    auto *center = new QVBoxLayout;
+    auto *center = new QVBoxLayout; center->setSpacing(6);
     nameLbl_ = new QLabel; nameLbl_->setObjectName("name"); nameLbl_->setAlignment(Qt::AlignCenter);
     skin_ = new SkinView; skin_->setMinimumSize(260, 380);
-    instLbl_ = new QLabel; instLbl_->setAlignment(Qt::AlignCenter); instLbl_->setStyleSheet("color:#7f94cf;font-size:11px;");
-    launch_ = new QPushButton("LAUNCH"); launch_->setObjectName("launch");
+    instLbl_ = new QLabel; instLbl_->setObjectName("muted"); instLbl_->setAlignment(Qt::AlignCenter);
+    launch_ = new QPushButton; launch_->setObjectName("launch");
+    auto *ll = new QVBoxLayout(launch_); ll->setContentsMargins(0, 4, 0, 4); ll->setSpacing(0);
+    auto *l1 = new QLabel("LAUNCH"); l1->setAlignment(Qt::AlignCenter); l1->setStyleSheet("font-size:20px;font-weight:bold;letter-spacing:4px;background:transparent;");
+    l1->setAttribute(Qt::WA_TransparentForMouseEvents);
+    launchSub_ = new QLabel; launchSub_->setAlignment(Qt::AlignCenter); launchSub_->setStyleSheet("color:#9db4f2;font-size:10px;letter-spacing:1px;background:transparent;");
+    launchSub_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    ll->addWidget(l1); ll->addWidget(launchSub_);
     arrow_ = new QPushButton("▾"); arrow_->setObjectName("arrow");
     connect(launch_, &QPushButton::clicked, this, [this] { play(); });
     connect(arrow_, &QPushButton::clicked, this, &MainWindow::instanceMenu);
-    launchSub_ = new QLabel; launchSub_->setAlignment(Qt::AlignCenter); launchSub_->setStyleSheet("color:#9db4f2;font-size:10px;");
-    auto *lr = new QHBoxLayout; lr->addStretch(); lr->addWidget(launch_); lr->addWidget(arrow_); lr->addStretch();
-    bar_ = new QProgressBar; bar_->setVisible(false); bar_->setMaximumWidth(420);
-    center->addStretch(1); center->addWidget(nameLbl_, 0, Qt::AlignHCenter); center->addWidget(skin_, 6);
-    center->addWidget(instLbl_); center->addLayout(lr); center->addWidget(launchSub_);
-    center->addWidget(bar_, 0, Qt::AlignHCenter); center->addStretch(1);
+    auto *lr = new QHBoxLayout; lr->setSpacing(0); lr->addStretch(); lr->addWidget(launch_); lr->addWidget(arrow_); lr->addStretch();
+    bar_ = new QProgressBar; bar_->setVisible(false); bar_->setMaximumWidth(336); bar_->setTextVisible(false);
+    center->addStretch(1); center->addWidget(nameLbl_, 0, Qt::AlignHCenter); center->addWidget(skin_, 8);
+    center->addWidget(instLbl_); center->addLayout(lr); center->addWidget(bar_, 0, Qt::AlignHCenter); center->addStretch(1);
     h->addLayout(center, 1);
 
-    auto *right = new QVBoxLayout; right->setSpacing(10);
-    auto *rw = new QWidget; rw->setFixedWidth(330); rw->setLayout(right);
-    auto *newsH = new QLabel("NEWS"); newsH->setObjectName("h");
-    auto *news = new QLabel("<b>WingClient 0.1</b><br>Instanzen, Microsoft-Login und Vanilla-Start.<br><span style='color:#7f94cf'>Fabric + Levora Cosmetics folgen.</span>");
+    // rechte Leiste: ein ruhiges Panel
+    auto *panel = new QFrame; panel->setObjectName("panel"); panel->setFixedWidth(320);
+    auto *right = new QVBoxLayout(panel); right->setContentsMargins(14, 14, 14, 14); right->setSpacing(8);
+    auto *newsH = new QLabel("NEUIGKEITEN"); newsH->setObjectName("h");
+    auto *news = new QLabel("<b>WingClient 0.2</b><br><span style='color:#8fa3dd'>Neue Oberfläche, Instanzen und Microsoft-Login. Fabric folgt.</span>");
     news->setObjectName("card"); news->setWordWrap(true);
-    auto *qjH = new QLabel("⛁ QUICK JOIN"); qjH->setObjectName("h");
-    servers_ = new QListWidget; servers_->setContextMenuPolicy(Qt::ActionsContextMenu);
+    auto *qjH = new QLabel("QUICK JOIN"); qjH->setObjectName("h");
+    servers_ = new QListWidget; servers_->setContextMenuPolicy(Qt::ActionsContextMenu); servers_->setIconSize(QSize(24, 24));
     auto *del = new QAction("Server entfernen", servers_);
     connect(del, &QAction::triggered, this, [this] {
         if (!servers_->currentItem()) return;
         QSettings s("WingClient", "WingClient"); QStringList l = s.value("servers").toStringList();
-        l.removeAll(servers_->currentItem()->text()); s.setValue("servers", l); reloadServers();
+        l.removeAll(servers_->currentItem()->data(Qt::UserRole).toString()); s.setValue("servers", l); reloadServers();
     });
     servers_->addAction(del);
-    connect(servers_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { play(it->text()); });
-    auto *add = new QPushButton("＋ Server hinzufügen"); connect(add, &QPushButton::clicked, this, &MainWindow::addServer);
-    right->addWidget(newsH); right->addWidget(news); right->addSpacing(8); right->addWidget(qjH); right->addWidget(servers_, 1); right->addWidget(add);
-    h->addWidget(rw);
+    connect(servers_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { play(it->data(Qt::UserRole).toString()); });
+    auto *add = new QPushButton("＋  SERVER HINZUFÜGEN"); connect(add, &QPushButton::clicked, this, &MainWindow::addServer);
+    right->addWidget(newsH); right->addWidget(news); right->addSpacing(10); right->addWidget(qjH); right->addWidget(servers_, 1); right->addWidget(add);
+    h->addWidget(panel);
     return w;
 }
 
@@ -334,7 +387,9 @@ void MainWindow::reloadInstances(const QString &select) {
 
 void MainWindow::reloadServers() {
     servers_->clear();
-    for (const QString &s : QSettings("WingClient", "WingClient").value("servers").toStringList()) servers_->addItem(s);
+    for (const QString &s : QSettings("WingClient", "WingClient").value("servers").toStringList()) {
+        auto *it = new QListWidgetItem(serverIcon(), s); it->setData(Qt::UserRole, s); servers_->addItem(it);
+    }
 }
 
 void MainWindow::addServer() {
@@ -380,8 +435,8 @@ void MainWindow::refreshTop() {
     nameLbl_->setText("⚡ " + nm);
     acctBtn_->setText(in ? "      " + acc_.name.toUpper() + "  ▾" : "      OFFLINE  ▾");
     instBtn_->setText(i.name.isEmpty() ? "NO INSTANCES" : i.name.toUpper() + "  ▾");
-    instLbl_->setText(i.name.isEmpty() ? "Lege im Reiter PROFILES eine Instanz an" : i.name);
-    launchSub_->setText(i.name.isEmpty() ? "" : "MC " + i.mcVersion + (in ? "" : "  ·  OFFLINE"));
+    instLbl_->setText(i.name.isEmpty() ? "LEGE UNTER PROFILES EINE INSTANZ AN" : i.name.toUpper());
+    launchSub_->setText(i.name.isEmpty() ? "KEINE INSTANZ" : "MC " + i.mcVersion + (in ? "" : "  ·  OFFLINE"));
     int n = Instance::loadAll().size();
     subLbl_->setText(QString("■ %1 INSTANZ%2").arg(n).arg(n == 1 ? "" : "EN"));
     launch_->setEnabled(!i.name.isEmpty() && !busy_);
