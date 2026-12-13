@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "Launcher.h"
 #include "Paths.h"
+#include "Sys.h"
 #include <QListWidget>
 #include <QComboBox>
 #include <QSpinBox>
@@ -362,7 +363,7 @@ QWidget *MainWindow::buildInstancesPage() {
     connect(del_, &QPushButton::clicked, this, &MainWindow::deleteInstance);
     connect(folder_, &QPushButton::clicked, this, [this] {
         Instance i = activeInstance(); if (i.name.isEmpty()) return;
-        QDesktopServices::openUrl(QUrl::fromLocalFile(i.dir() + "/minecraft"));
+        Sys::open(QUrl::fromLocalFile(i.dir() + "/minecraft"));
     });
     return w;
 }
@@ -378,7 +379,7 @@ QWidget *MainWindow::buildModsPage() {
     auto *open = new QPushButton("Mods-Ordner öffnen");
     connect(open, &QPushButton::clicked, this, [this] {
         Instance i = activeInstance(); if (i.name.isEmpty()) return;
-        QString d = i.dir() + "/minecraft/mods"; QDir().mkpath(d); QDesktopServices::openUrl(QUrl::fromLocalFile(d));
+        QString d = i.dir() + "/minecraft/mods"; QDir().mkpath(d); Sys::open(QUrl::fromLocalFile(d));
     });
     v->addWidget(mods_, 1); v->addWidget(hint); v->addWidget(open, 0, Qt::AlignLeft);
     h->addWidget(c, 1);
@@ -414,7 +415,7 @@ QWidget *MainWindow::buildSettingsPage() {
     l2->addWidget(label("Daten", "h2"));
     auto *path = label(wingDir(), "muted"); path->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto *open = new QPushButton("Ordner öffnen");
-    connect(open, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(wingDir())); });
+    connect(open, &QPushButton::clicked, this, [] { Sys::open(QUrl::fromLocalFile(wingDir())); });
     l2->addWidget(path); l2->addWidget(open, 0, Qt::AlignLeft);
     v->addWidget(c2);
     v->addStretch();
@@ -633,7 +634,7 @@ void MainWindow::doLogin() {
             QMetaObject::invokeMethod(this, [this, code, uri] {
                 QGuiApplication::clipboard()->setText(code);
                 appendLog("Gehe auf " + uri + " und gib den Code ein: " + code + "  (in der Zwischenablage)");
-                QDesktopServices::openUrl(QUrl(uri));
+                Sys::open(QUrl(uri));
                 QMessageBox::information(this, "Microsoft-Anmeldung", "Gib auf der geöffneten Seite diesen Code ein:\n\n" + code + "\n\n(Der Code ist in der Zwischenablage.)");
             });
         });

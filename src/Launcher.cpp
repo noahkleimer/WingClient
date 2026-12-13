@@ -1,6 +1,7 @@
 #include "Launcher.h"
 #include "Http.h"
 #include "Paths.h"
+#include "Sys.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -215,6 +216,7 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
     emit log(QString("Starte mit %1 (Java %2 erforderlich) als %3%4").arg(java).arg(major).arg(name, offline ? " [Offline]" : ""));
     QProcess p;
     p.setWorkingDirectory(gameDir);
+    p.setProcessEnvironment(Sys::cleanEnv());
     p.setProcessChannelMode(QProcess::MergedChannels);
     QObject::connect(&p, &QProcess::readyRead, [&] {
         for (const QByteArray &l : p.readAll().split('\n')) if (!l.trimmed().isEmpty()) emit log(QString::fromUtf8(l));

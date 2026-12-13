@@ -2,7 +2,13 @@
 #include <QPalette>
 #include <QStyleFactory>
 #include <QTimer>
+#include <QCoreApplication>
+#include <QIcon>
+#include <cstdio>
+#include <cstring>
+#include "Brand.h"
 #include "MainWindow.h"
+#include "SelfTest.h"
 
 // Einheitliche dunkle Grundfarben, unabhängig vom Desktop-Theme (Dialoge, Scrollbars, Pfeile)
 static void applyDarkPalette(QApplication &app) {
@@ -21,10 +27,24 @@ static void applyDarkPalette(QApplication &app) {
     app.setPalette(p);
 }
 
+static bool hasArg(int argc, char **argv, const char *a) {
+    for (int i = 1; i < argc; ++i) if (!std::strcmp(argv[i], a)) return true;
+    return false;
+}
+
 int main(int argc, char **argv) {
+    if (hasArg(argc, argv, "--version")) { std::printf("WingClient %s\n", WING_VERSION); return 0; }
+    if (hasArg(argc, argv, "--selftest")) {   // ohne Fenster/Display
+        QCoreApplication core(argc, argv);
+        core.setApplicationName("WingClient");
+        return runSelfTest();
+    }
     QApplication app(argc, argv);
     app.setApplicationName("WingClient");
     app.setOrganizationName("WingClient");
+    app.setDesktopFileName("wingclient");
+    app.setWindowIcon(QIcon(logoPixmap(256)));
+    if (hasArg(argc, argv, "--write-icon") && argc > 2) { return logoPixmap(256).save(QString::fromLocal8Bit(argv[argc - 1])) ? 0 : 1; }
     applyDarkPalette(app);
     MainWindow w;
     w.show();

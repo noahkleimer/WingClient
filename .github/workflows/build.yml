@@ -2,11 +2,17 @@ name: build
 on: [push, pull_request]
 jobs:
   linux:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04      # aeltere glibc (2.35) -> das Paket laeuft auch auf aelteren Distributionen
+    permissions:
+      contents: write          # fuer das nightly-Release
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev cmake g++ ninja-build unzip
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - name: Abhaengigkeiten
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev qt6-wayland qmake6 cmake g++ ninja-build zlib1g-dev
+      - name: Bauen
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - name: Selbsttest (TLS, Mojang/Fabric/Modrinth erreichbar)
+        run: ./build/wingclient --selftest
       - name: Start-Test (offscreen) mit Screenshots
         env:
           QT_QPA_PLATFORM: offscreen
@@ -14,14 +20,30 @@ jobs:
           mkdir -p dist
           export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home/cfg"
           mkdir -p "$HOME"
-          for p in 0 1 4; do WING_SCREENSHOT="$PWD/dist/screenshot-$p.png" WING_SCREENSHOT_PAGE=$p timeout 60 ./build/wingclient; done
+          for p in 0 1 2 4; do WING_SCREENSHOT="$PWD/dist/screenshot-$p.png" WING_SCREENSHOT_PAGE=$p timeout 60 ./build/wingclient; done
           ls -la dist
-      - run: strip build/wingclient && cp build/wingclient dist/
+      - name: Paket bauen (Qt + Plugins + Startskript)
+        run: packaging/make-bundle.sh build dist
+      - name: Paket testen (frisch entpackt, ohne System-Qt-Pfade)
+        run: |
+          rm -rf "$RUNNER_TEMP/pkg" && mkdir -p "$RUNNER_TEMP/pkg" "$RUNNER_TEMP/pkghome"
+          tar -xzf dist/WingClient-linux-x86_64.tar.gz -C "$RUNNER_TEMP/pkg"
+          env -i HOME="$RUNNER_TEMP/pkghome" PATH=/usr/bin:/bin "$RUNNER_TEMP/pkg/WingClient/wingclient.sh" --selftest
+          env -i HOME="$RUNNER_TEMP/pkghome" PATH=/usr/bin:/bin QT_QPA_PLATFORM=offscreen WING_SCREENSHOT="$PWD/dist/paket-start.png" timeout 60 "$RUNNER_TEMP/pkg/WingClient/wingclient.sh"
+          test -s dist/paket-start.png
       - uses: actions/upload-artifact@v4
         with:
-          name: wingclient-linux-x86_64
-          path: dist/wingclient
+          name: WingClient-linux-x86_64
+          path: dist/WingClient-linux-x86_64.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: wingclient-screenshots
           path: dist/*.png
+      - name: Release (nightly) veroeffentlichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(./build/wingclient --version)
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly dist/WingClient-linux-x86_64.tar.gz --target "$GITHUB_SHA" --title "$VER (nightly)" --notes-file packaging/release-notes.md

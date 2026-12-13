@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WingClient
+GenericName=Minecraft-Launcher
+Comment=Minecraft-Launcher mit Instanzen, Fabric, Modrinth und Cosmetics
+Exec=wingclient
+Icon=wingclient
+Categories=Game;
+Terminal=false
+StartupWMClass=wingclient
