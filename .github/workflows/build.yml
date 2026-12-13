@@ -7,8 +7,21 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev cmake g++ ninja-build unzip
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
-      - run: strip build/wingclient && mkdir -p dist && cp build/wingclient dist/
+      - name: Start-Test (offscreen) mit Screenshots
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p dist
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME="$RUNNER_TEMP/home/data" XDG_CONFIG_HOME="$RUNNER_TEMP/home/cfg"
+          mkdir -p "$HOME"
+          for p in 0 1 4; do WING_SCREENSHOT="$PWD/dist/screenshot-$p.png" WING_SCREENSHOT_PAGE=$p timeout 60 ./build/wingclient; done
+          ls -la dist
+      - run: strip build/wingclient && cp build/wingclient dist/
       - uses: actions/upload-artifact@v4
         with:
           name: wingclient-linux-x86_64
           path: dist/wingclient
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wingclient-screenshots
+          path: dist/*.png
