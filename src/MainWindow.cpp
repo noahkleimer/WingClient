@@ -570,13 +570,7 @@ void MainWindow::refreshTop() {
     const Instance i = activeInstance();
     const bool in = !acc_.refreshToken.isEmpty();
     const bool has = !i.name.isEmpty();
-    const QString nm = in ? acc_.name : qEnvironmentVariable(
-#ifdef Q_OS_WIN
-        "USERNAME"
-#else
-        "USER"
-#endif
-        , "Spieler");
+    const QString nm = in ? acc_.name : qEnvironmentVariable("USER", "Spieler");
     welcome_->setText("Willkommen, " + nm);
     welcomeSub_->setText(in ? "Angemeldet mit Microsoft." : "Offline-Modus. Melde dich an, um auf Online-Servern zu spielen.");
     nameLbl_->setText(nm);

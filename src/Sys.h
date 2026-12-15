@@ -29,7 +29,6 @@ inline QProcessEnvironment cleanEnv() {
 
 // Oeffnet Ordner/Links ueber xdg-open mit sauberer Umgebung.
 inline bool open(const QUrl &url) {
-#ifdef Q_OS_LINUX
     const QString xdg = QStandardPaths::findExecutable("xdg-open");
     if (!xdg.isEmpty()) {
         QProcess p;
@@ -38,7 +37,6 @@ inline bool open(const QUrl &url) {
         p.setProcessEnvironment(cleanEnv());
         if (p.startDetached()) return true;
     }
-#endif
     return QDesktopServices::openUrl(url);
 }
 
