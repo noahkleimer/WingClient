@@ -12,11 +12,14 @@
 namespace Auth {
 static const char *kTenant = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
 static const char *kScope = "XboxLive.signin offline_access";
+// Standard-Client-ID der WingClient-Azure-App (überschreibbar per $WING_CLIENT_ID oder Einstellungen)
+static const char *kDefaultClientId = "62aabadd-1be7-4630-8938-612bf183d488";
 
 QString clientId() {
     QString e = qEnvironmentVariable("WING_CLIENT_ID");
     if (!e.isEmpty()) return e;
-    return QSettings("WingClient", "WingClient").value("clientId").toString();
+    const QString s = QSettings("WingClient", "WingClient").value("clientId").toString();
+    return s.isEmpty() ? QString(kDefaultClientId) : s;
 }
 void setClientId(const QString &id) { QSettings("WingClient", "WingClient").setValue("clientId", id.trimmed()); }
 
