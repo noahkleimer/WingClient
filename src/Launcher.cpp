@@ -16,7 +16,20 @@
 #include <QRegularExpression>
 #include <QMutex>
 
+#ifdef Q_OS_WIN
+static const char *kOs = "windows";
+static const QChar kCpSep = ';';
+#else
+static const char *kOs = "linux";
+static const QChar kCpSep = ':';
+#endif
+
 namespace {
+#ifdef Q_OS_WIN
+const char *kUserVar = "USERNAME";
+#else
+const char *kUserVar = "USER";
+#endif
 const char *kManifest = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
 
 QJsonObject jsonOf(const QByteArray &b) { return QJsonDocument::fromJson(b).object(); }
@@ -30,7 +43,7 @@ bool ruleAllows(const QJsonArray &rules) {
         bool match = true;
         if (r.contains("os")) {
             QJsonObject os = r["os"].toObject();
-            if (os.contains("name") && os["name"].toString() != "linux") match = false;
+            if (os.contains("name") && os["name"].toString() != kOs) match = false;
             if (os.contains("arch") && os["arch"].toString() == "x86" ) match = false;
         }
         if (r.contains("features")) match = false;
@@ -73,18 +86,27 @@ QString Launcher::findJava(int major, const QString &configured) const {
     if (!configured.isEmpty()) return configured;
     // /usr/lib/jvm/*/release lesen (JAVA_VERSION="21.0.x")
     QString best;
-    for (const QString &base : {QString("/usr/lib/jvm"), QDir::homePath() + "/.sdkman/candidates/java", QDir::homePath() + "/.jdks"}) {
+#ifdef Q_OS_WIN
+    const QString pf = qEnvironmentVariable("ProgramFiles", "C:/Program Files");
+    const QString exe = "/bin/java.exe";
+    const QStringList bases{pf + "/Java", pf + "/Eclipse Adoptium", pf + "/Microsoft", pf + "/Zulu", pf + "/BellSoft",
+                            pf + "/Amazon Corretto", QDir::homePath() + "/.jdks"};
+#else
+    const QString exe = "/bin/java";
+    const QStringList bases{"/usr/lib/jvm", QDir::homePath() + "/.sdkman/candidates/java", QDir::homePath() + "/.jdks"};
+#endif
+    for (const QString &base : bases) {
         for (const QString &d : QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             QString home = base + "/" + d;
             QFile rel(home + "/release");
-            if (!QFileInfo::exists(home + "/bin/java")) continue;
+            if (!QFileInfo::exists(home + exe)) continue;
             int v = 0;
             if (rel.open(QIODevice::ReadOnly)) {
                 QRegularExpression re("JAVA_VERSION=\"(\\d+)(?:\\.(\\d+))?");
                 auto m = re.match(QString::fromUtf8(rel.readAll()));
                 if (m.hasMatch()) v = m.captured(1).toInt() == 1 ? m.captured(2).toInt() : m.captured(1).toInt();
             }
-            if (v >= major && best.isEmpty()) best = home + "/bin/java";
+            if (v >= major && best.isEmpty()) best = home + exe;
         }
     }
     return best.isEmpty() ? QString("java") : best;
@@ -120,9 +142,10 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
             QString p = libs + "/" + a["path"].toString();
             jobs << Job{a["url"].toString(), p, a["sha1"].toString()};
             // arm-Varianten auf x86_64 nicht in den Classpath
-            if (!a["path"].toString().contains("natives-linux-arm") ) cp << p;
+            const QString ap = a["path"].toString();
+            if (!ap.contains("natives-linux-arm") && !ap.contains("natives-windows-arm") && !ap.contains("natives-windows-x86")) cp << p;
         }
-        QString nk = lib["natives"].toObject()["linux"].toString().replace("${arch}", "64");
+        QString nk = lib["natives"].toObject()[kOs].toString().replace("${arch}", "64");
         if (!nk.isEmpty() && dl["classifiers"].toObject().contains(nk)) {
             QJsonObject a = dl["classifiers"].toObject()[nk].toObject();
             QString p = libs + "/" + a["path"].toString();
@@ -172,7 +195,11 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
     const QString natDir = vdir + "/natives";
     QDir().mkpath(natDir);
     for (const QString &jar : nativeJars)
+#ifdef Q_OS_WIN
+        QProcess::execute("tar", {"-xf", jar, "-C", natDir, "*.dll"});   // bsdtar ist ab Windows 10 dabei
+#else
         QProcess::execute("unzip", {"-o", "-q", "-j", jar, "*.so", "-d", natDir});
+#endif
 
     // ---- Start
     const QString gameDir = inst.dir() + "/minecraft";
@@ -180,7 +207,7 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
     const bool offline = !acc.valid();
     QString uuid = acc.uuid, name = acc.name;
     if (offline) {
-        name = qEnvironmentVariable("USER", "Player");
+        name = qEnvironmentVariable(kUserVar, "Player");
         uuid = QUuid::createUuidV3(QUuid(), QString("OfflinePlayer:" + name).toUtf8()).toString(QUuid::Id128);
     }
     QMap<QString, QString> vars{
@@ -188,8 +215,8 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
         {"assets_root", assetsDir}, {"assets_index_name", ai["id"].toString()}, {"auth_uuid", uuid},
         {"auth_access_token", offline ? "0" : acc.mcToken}, {"clientid", "wingclient"}, {"auth_xuid", "0"},
         {"user_type", offline ? "legacy" : "msa"}, {"version_type", "WingClient"}, {"natives_directory", natDir},
-        {"launcher_name", "WingClient"}, {"launcher_version", WING_VERSION}, {"classpath", cp.join(':')},
-        {"library_directory", libs}, {"classpath_separator", ":"}, {"user_properties", "{}"},
+        {"launcher_name", "WingClient"}, {"launcher_version", WING_VERSION}, {"classpath", cp.join(kCpSep)},
+        {"library_directory", libs}, {"classpath_separator", QString(kCpSep)}, {"user_properties", "{}"},
         {"game_assets", assetsDir + "/virtual/legacy"}, {"auth_session", "token:0:0"}};
 
     QStringList jvm, game;
@@ -197,7 +224,7 @@ bool Launcher::run(const Instance &inst, const Account &acc, QString &err, const
         jvm = expand(ver["arguments"].toObject()["jvm"].toArray(), vars);
         game = expand(ver["arguments"].toObject()["game"].toArray(), vars);
     } else {   // Altformat (<=1.12)
-        jvm = {"-Djava.library.path=" + natDir, "-cp", cp.join(':')};
+        jvm = {"-Djava.library.path=" + natDir, "-cp", cp.join(kCpSep)};
         for (QString a : ver["minecraftArguments"].toString().split(' ', Qt::SkipEmptyParts)) {
             for (auto it = vars.begin(); it != vars.end(); ++it) a.replace("${" + it.key() + "}", it.value());
             game << a;

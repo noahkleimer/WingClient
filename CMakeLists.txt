@@ -3,8 +3,11 @@ project(WingClient VERSION 0.5.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+if(WIN32)
+  set(WING_EXE_FLAGS WIN32)
+endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent)
-add_executable(wingclient
+add_executable(wingclient ${WING_EXE_FLAGS}
   src/main.cpp src/Http.cpp src/Instance.cpp src/Auth.cpp src/Launcher.cpp src/MainWindow.cpp src/SelfTest.cpp)
 target_link_libraries(wingclient PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent)
 target_compile_definitions(wingclient PRIVATE WING_VERSION="${PROJECT_VERSION}")

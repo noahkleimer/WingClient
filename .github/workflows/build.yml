@@ -47,3 +47,33 @@ jobs:
           VER=$(./build/wingclient --version)
           gh release delete nightly --cleanup-tag --yes || true
           gh release create nightly dist/WingClient-linux-x86_64.tar.gz --target "$GITHUB_SHA" --title "$VER (nightly)" --notes-file packaging/release-notes.md
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.*'
+          arch: win64_mingw
+          tools: 'tools_mingw1310'
+          cache: true
+      - name: Bauen
+        shell: bash
+        run: |
+          echo "$IQA_TOOLS" | tr ';' '\n' | sed 's|\\|/|g' | while read -r d; do [ -n "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          export PATH="$(echo "$IQA_TOOLS" | sed 's|\\|/|g;s|;|:|g'):$PATH"
+          cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Paket bauen (windeployqt)
+        shell: bash
+        run: |
+          mkdir -p WingClient
+          cp build/wingclient.exe WingClient/
+          windeployqt --release --no-translations --compiler-runtime WingClient/wingclient.exe
+          ls -R WingClient | head -50
+          7z a WingClient-windows-x86_64.zip WingClient
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WingClient-windows-x86_64
+          path: WingClient-windows-x86_64.zip
